@@ -10,6 +10,7 @@
    Looks: centred glass window on desktop, a bottom sheet on phones, no outlines; the site's copy and steps
    (108-supply/108-supply → components/Account.astro, scripts/account.ts). Styled here from the 108 tokens. */
 import { ACCOUNT_ORIGIN, account, setAccount, type Account } from './account';
+import { celebrate } from './celebrate';
 import { mountWelcome, welcomeBack, welcomeDots, welcomeHtml, WELCOME_CSS, type Welcome } from './welcome';
 import { sound } from './sound';
 import { googleAvailable, signInWithGoogle } from './google';
@@ -63,13 +64,17 @@ const CSS = `
 .kit-signin { position: fixed; inset: 0; z-index: 10000; display: grid; place-items: center; padding: var(--page-padding);
   color: var(--ink-1); font-family: var(--font-body); font-size: var(--text-sm); line-height: var(--leading-sm); letter-spacing: var(--tracking-sm); }
 .kit-signin[hidden], .kit-signin [hidden] { display: none; }
-.kit-signin-overlay { position: absolute; inset: 0; background: var(--overlay-scrim); opacity: 0; transition: opacity 0.45s var(--ease-smooth); }
+.kit-signin-overlay { position: absolute; inset: 0; background: transparent; -webkit-backdrop-filter: blur(0px); backdrop-filter: blur(0px);
+  transition: background-color 0.45s var(--ease-smooth), backdrop-filter 0.45s var(--ease-smooth), -webkit-backdrop-filter 0.45s var(--ease-smooth); }
 .kit-signin-panel { position: relative; width: min(25rem, 100%); max-height: calc(100dvh - 2 * var(--page-padding)); overflow-y: auto; overscroll-behavior: contain;
   --win-pad: var(--gap-06); padding: var(--win-pad); border-radius: var(--radius-lg);
   background: var(--overlay-glass); -webkit-backdrop-filter: blur(64px); backdrop-filter: blur(64px);
   opacity: 0; translate: 0 1rem; transition: opacity 0.35s var(--ease-smooth), translate 0.6s var(--ease-smooth); }
 .kit-signin-panel:focus { outline: none; }
-.kit-signin.is-open .kit-signin-overlay { opacity: 1; }
+/* The tool behind blurs, like the checkout (Ariel, 2026-12-01) */
+.kit-signin.is-open .kit-signin-overlay { background: var(--overlay-scrim); -webkit-backdrop-filter: blur(20px); backdrop-filter: blur(20px); }
+/* The welcome can't be closed: the account is made, the point is to reach the last step */
+.kit-signin.is-welcome .win-close { visibility: hidden; }
 .kit-signin.is-open .kit-signin-panel { opacity: 1; translate: 0 0; }
 .kit-signin-step { display: none; flex-direction: column; margin: 0; text-align: center; }
 .kit-signin-step.is-active { display: flex; animation: kit-signin-step 0.6s var(--ease-smooth); }
@@ -200,9 +205,9 @@ function build() {
   });
   $('[data-back]').addEventListener('click', () => { sound.tap(); showStep('email'); });
   $('[data-resend]').addEventListener('click', () => { sound.tap(); sendCode(emailForm); });
-  root.querySelectorAll('[data-close]').forEach((b) => b.addEventListener('click', () => { sound.tap(); close(); }));
+  root.querySelectorAll('[data-close]').forEach((b) => b.addEventListener('click', () => { if (stays()) return; sound.tap(); close(); }));
   document.addEventListener('keydown', (e) => {
-    if (e.key === 'Escape' && root && !root.hidden) { e.stopPropagation(); close(); }
+    if (e.key === 'Escape' && root && !root.hidden) { e.stopPropagation(); if (!stays()) close(); }
   }, true);
   // Signed in some other way while the window is open (another tab, a checkout): nothing left to do here
   account.onChange((a) => {
@@ -279,6 +284,9 @@ async function verify(form: HTMLFormElement) {
   finally { verifying = false; submit.removeAttribute('aria-busy'); }
 }
 
+/** The welcome stays open until it is done: no ×, no Escape, no click outside */
+const stays = () => !!root?.classList.contains('is-welcome');
+
 /** A new account: no name, or a creature never picked (Google gives a name, so it is asked all the same) */
 const needsWelcome = (m: Account) => !m.stale && (!m.name || !m.avatar);
 
@@ -305,14 +313,22 @@ async function saveWelcome(r: { avatar: string; name: string; newsletter?: boole
     ownUpdate = true;
     setAccount(me);
     ownUpdate = false;
-    finish();
+    finish(true);
   } catch { err.textContent = errorText(); }
   finally { welcome?.busy(false); }
 }
 
-function finish() {
+/** Done. After the welcome a short "Welcome, <name>" comes first; it blurs in before the window goes, so the tool
+    behind never shows in between, and whatever you were doing goes on after it. */
+function finish(welcomed = false) {
   const then = afterSignIn;
   afterSignIn = null;
+  if (welcomed) {
+    const name = (me.name || '').split(/\s+/)[0];
+    celebrate({ title: name ? `Welcome, ${name}` : 'Welcome', muted: 'Good to have you here.', done: () => then?.(me) });
+    setTimeout(close, 450);
+    return;
+  }
   close();
   if (then) setTimeout(() => then(me), OUT);
 }

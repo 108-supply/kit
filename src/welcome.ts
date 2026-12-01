@@ -41,6 +41,14 @@ export const welcomeHtml = () => `<div class="kit-signin-step wel" data-step="na
 </div>`;
 
 export const WELCOME_CSS = `
+  /* Step 1: "Pick your creature" where the name goes, then it rolls up and the name rolls in (Ariel, 2026-12-01) */
+  .wel .kid-names { position: relative; }
+  .wel-roll { display: block; height: 100%; overflow: hidden; }
+  .wel-roll, .wel-pick { transition: translate 0.7s var(--ease-in-out); }
+  .wel:not(.is-named) .wel-roll { translate: 0 2rem; }
+  .wel-pick { position: absolute; inset: 0; line-height: 1.2em; white-space: nowrap; color: var(--ink-1); text-align: center; }
+  .wel.is-named .wel-pick { translate: 0 -2rem; }
+  @media (prefers-reduced-motion: reduce) { .wel-roll, .wel-pick { transition: none; } }
   /* The bar while you are here: ‹ (from step 2) and the three dots instead of "Sign in" */
   .kit-signin .wel-back, .kit-signin .wel-dots { display: none; }
   .kit-signin.is-welcome .win-title { display: none; }
@@ -159,6 +167,24 @@ export function mountWelcome(modal: HTMLElement): Welcome | null {
   let count = 3;
   let done: Parameters<Welcome['start']>[1]['done'] = () => {};
   let timer = 0;
+  // "Pick your creature" first where the creature's name goes; 2 s later (or as soon as you turn the drum) it rolls up
+  // and the name comes in from below, like the odometer (the face alone left you wondering what to do)
+  const pick = document.createElement('span');
+  pick.className = 'wel-pick';
+  pick.setAttribute('aria-hidden', 'true');
+  pick.textContent = 'Pick your creature';
+  const nameWin = kid.querySelector<HTMLElement>('.kid-names');
+  if (nameWin) {
+    // The names column goes in a one-line box of its own, so the box rolls in without its neighbours showing
+    const roll = document.createElement('span');
+    roll.className = 'wel-roll';
+    roll.append(...Array.from(nameWin.childNodes));
+    nameWin.append(roll, pick);
+  }
+  let pickTimer = 0;
+  const named = () => { clearTimeout(pickTimer); root.classList.add('is-named'); };
+  kid.addEventListener('pointerdown', named);
+  kid.addEventListener('keydown', named);
 
   const firstName = () => { const w = nameIn.value.trim().split(/\s+/)[0]; return w ? w[0].toUpperCase() + w.slice(1) : 'there'; };
   nameIn.addEventListener('input', () => {
@@ -229,11 +255,15 @@ export function mountWelcome(modal: HTMLElement): Welcome | null {
       nameIn.dispatchEvent(new Event('input'));
       root.querySelectorAll<HTMLElement>('[data-error]').forEach((e) => (e.textContent = ''));
       modal.classList.add('is-welcome');
+      root.classList.remove('is-named');
+      clearTimeout(pickTimer);
+      pickTimer = window.setTimeout(named, 2000);
       paint();
       requestAnimationFrame(() => identity.show());
     },
     stop() {
       clearTimeout(timer);
+      clearTimeout(pickTimer);
       arielLive.hide();
       identity.rest();
       modal.classList.remove('is-welcome');
