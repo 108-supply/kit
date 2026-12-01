@@ -56,8 +56,8 @@ const CSS = `
 .kid-item:focus-visible { outline: none; }
 .kid-turn { display: flex; align-items: center; justify-content: center; gap: var(--gap-03); margin-top: var(--gap-02); }
 .kid-names { width: 12rem; max-width: calc(100% - 5rem); height: 1.5rem; overflow: hidden; text-align: center; }
-.kid-names > span { display: flex; flex-direction: column; align-items: center; will-change: transform; }
-.kid-names > span > span { display: block; height: 1.5rem; line-height: 1.5rem; white-space: nowrap; color: var(--ink-1);
+[data-kid-names] { display: flex; flex-direction: column; align-items: center; will-change: transform; }
+[data-kid-names] > span { display: block; height: 1.5rem; line-height: 1.5rem; white-space: nowrap; color: var(--ink-1);
   font-size: var(--text-md); letter-spacing: var(--tracking-md); }
 .kid-step { display: grid; place-items: center; flex: none; width: 2rem; height: 2rem; padding: 0; border: 0; border-radius: var(--radius-full);
   background: var(--surface-3); color: var(--ink-1); cursor: pointer; transition: background-color 0.3s var(--ease-smooth), color 0.3s var(--ease-smooth); }
@@ -69,7 +69,7 @@ const CSS = `
 .kid--big .kid-drum { --tile: 10.5rem; padding-block: var(--gap-03); }
 .kid--big .kid-turn { gap: var(--gap-04); margin-top: var(--gap-05); }
 .kid--big .kid-names { width: 16rem; max-width: calc(100% - 6rem); height: 1.2em; font-family: var(--font-heading); font-size: var(--text-h3); letter-spacing: var(--tracking-h3); }
-.kid--big .kid-names > span > span { height: 1.2em; line-height: 1.2em; font-size: inherit; letter-spacing: inherit; }
+.kid--big [data-kid-names] > span { height: 1.2em; line-height: 1.2em; font-size: inherit; letter-spacing: inherit; }
 .kid--big .kid-step { width: 2.5rem; height: 2.5rem; }
 /* The 108 it is named after: narrow, so nearly every story takes two lines */
 .kid-story { max-width: 16.5em; min-height: calc(2 * var(--leading-md) * 1em); margin: var(--gap-03) auto 0; color: var(--ink-2);
