@@ -123,13 +123,13 @@ function smallPicture(src: Snapshot['thumb']): Promise<{ blob: Blob; w: number; 
 /* ---------- Look ---------- */
 const CSS = `
 .kh-host { position: relative; z-index: 1; transition: margin 0.7s var(--ease-smooth), height 0.7s var(--ease-smooth), border-radius 0.7s var(--ease-smooth); }
-html.kh-open, html.kh-open body { background: var(--dark-2); }
+/* kh-on: open, or still closing (the backdrop stays until the frame is full size again, so nothing jumps) */
+html.kh-on, html.kh-on body { background: var(--dark-2); }
+html.kh-on .kh-host { background: var(--dark-1); overflow: clip; }
 html.kh-open .kh-host {
   margin: var(--frame-padding) var(--frame-padding) var(--frame-padding) var(--kh-w);
   height: calc(100svh - 2 * var(--frame-padding)); min-height: 0;
   border-radius: var(--radius-lg);
-  background: var(--dark-1);
-  overflow: clip;
 }
 .kh-panel {
   --kh-pad: var(--gap-04);
@@ -149,7 +149,7 @@ html.kh-open .kh-panel { translate: 0 0; opacity: 1; visibility: visible; transi
 .kh-date, .kh-note, .kh-empty { color: var(--ink-2); }
 .kh-empty { font-size: var(--text-sm); line-height: var(--leading-sm); }
 .kh-list { display: flex; flex-direction: column; gap: var(--gap-05); }
-.kh-item { display: flex; flex-direction: column; align-items: flex-start; gap: var(--gap-02); width: 100%; text-align: left; color: inherit; }
+.kh-item { position: relative; display: flex; flex-direction: column; align-items: flex-start; gap: var(--gap-02); width: 100%; text-align: left; color: inherit; }
 .kh-pic { display: block; width: auto; height: auto; max-width: 100%; max-height: 12rem; border-radius: var(--radius-sm); background: var(--surface-3); outline: 2px solid transparent; outline-offset: 3px; transition: outline-color 0.3s var(--ease-smooth), opacity 0.3s var(--ease-smooth); }
 .kh-item[aria-current="true"] .kh-pic { outline-color: var(--ink-1); }
 @media (hover: hover) { .kh-item:hover .kh-pic { opacity: 0.8; } }
@@ -266,11 +266,18 @@ export function mountHistory(o: HistoryOptions) {
     mark();
     if (!isOpen || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
     const ease = getComputedStyle(document.documentElement).getPropertyValue('--ease-smooth').trim() || 'ease-out';
+    // A shuffle: what changed rises to the top over the others, the ones it passed step down one after another
+    let step = 0;
     for (const el of els) {
       if (fresh.has(el)) { el.animate([{ opacity: 0, transform: 'translateY(-0.75rem)' }, { opacity: 1, transform: 'none' }], { duration: 600, easing: ease }); continue; }
       const was = before.get(el.dataset.id!);
       const dy = was === undefined ? 0 : was - el.getBoundingClientRect().top;
-      if (Math.abs(dy) > 1) el.animate([{ transform: `translateY(${dy}px)` }, { transform: 'none' }], { duration: 700, easing: ease });
+      if (Math.abs(dy) < 1) continue;
+      if (dy > 0) {
+        el.animate([{ transform: `translateY(${dy}px)`, zIndex: 2 }, { transform: `translateY(${dy * 0.5}px) scale(1.04)`, zIndex: 2, offset: 0.5 }, { transform: 'none', zIndex: 2 }], { duration: 800, easing: ease });
+      } else {
+        el.animate([{ transform: `translateY(${dy}px)` }, { transform: 'none' }], { duration: 700, delay: 80 + step++ * 60, easing: ease, fill: 'backwards' });
+      }
     }
   }
 
@@ -295,7 +302,12 @@ export function mountHistory(o: HistoryOptions) {
   function move() {
     o.onMove?.(true);
     window.clearTimeout(moveDone);
-    const end = () => { o.host.removeEventListener('transitionend', onEnd); window.clearTimeout(moveDone); o.onMove?.(false); };
+    const end = () => {
+      o.host.removeEventListener('transitionend', onEnd);
+      window.clearTimeout(moveDone);
+      if (!isOpen) document.documentElement.classList.remove('kh-on');
+      o.onMove?.(false);
+    };
     const onEnd = (ev: TransitionEvent) => { if (ev.target === o.host && ev.propertyName.startsWith('margin')) end(); };
     o.host.addEventListener('transitionend', onEnd);
     moveDone = window.setTimeout(end, window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 30 : 900);
@@ -305,7 +317,7 @@ export function mountHistory(o: HistoryOptions) {
     isOpen = true;
     draw();
     move();
-    document.documentElement.classList.add('kh-open');
+    document.documentElement.classList.add('kh-on', 'kh-open');
     panel.inert = false;
     o.buttons.forEach((b) => b.setAttribute('aria-expanded', 'true'));
   }
