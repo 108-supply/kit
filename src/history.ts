@@ -144,8 +144,8 @@ html.kh-open .kh-host {
 }
 .kh-panel::-webkit-scrollbar { display: none; }
 html.kh-open .kh-panel { translate: 0 0; opacity: 1; visibility: visible; transition: translate 0.7s var(--ease-smooth), opacity 0.6s var(--ease-smooth) 0.1s; }
-.kh-title, .kh-date, .kh-note { font-family: var(--font-label); font-size: var(--label-md); letter-spacing: var(--tracking-label-md); line-height: 1.3; text-transform: uppercase; font-feature-settings: "case" 1; }
-.kh-title { padding-block: var(--gap-03) var(--gap-01); }
+.kh-title { padding-block: var(--gap-02) 0; font-family: var(--font-body); font-size: var(--text-md); line-height: var(--leading-md); letter-spacing: var(--tracking-md); }
+.kh-date, .kh-note { font-family: var(--font-label); font-size: var(--label-sm); letter-spacing: var(--tracking-label-sm); line-height: 1.4; text-transform: uppercase; font-feature-settings: "case" 1; }
 .kh-date, .kh-note, .kh-empty { color: var(--ink-2); }
 .kh-empty { font-size: var(--text-sm); line-height: var(--leading-sm); }
 .kh-list { display: flex; flex-direction: column; gap: var(--gap-05); }
@@ -160,7 +160,6 @@ html.kh-open .kh-panel { translate: 0 0; opacity: 1; visibility: visible; transi
   .kh-panel { --kh-pad: var(--gap-03); gap: var(--gap-04); }
   .kh-list { gap: var(--gap-04); }
   .kh-pic { max-height: 8rem; }
-  .kh-note { font-size: var(--label-sm); letter-spacing: var(--tracking-label-sm); }
 }
 .pill.kh-pill[aria-expanded="true"] { background: var(--light-2); color: var(--dark-1); }
 .kh-pill[hidden] { display: none; }
@@ -202,7 +201,6 @@ export function mountHistory(o: HistoryOptions) {
   let saving: Promise<void> = Promise.resolve();
   /** Files already kept, so a version does not store its file again */
   const kept = new WeakMap<Blob, string>();
-  const urls: string[] = [];
 
   o.host.classList.add('kh-host');
   const panel = document.createElement('aside');
@@ -228,24 +226,52 @@ export function mountHistory(o: HistoryOptions) {
   function mark() {
     list.querySelectorAll<HTMLElement>('.kh-item').forEach((el) => el.setAttribute('aria-current', String(el.dataset.id === current)));
   }
+  /** Each project's element, kept between draws so a changed one can glide to the top */
+  const shown = new Map<string, { el: HTMLButtonElement; at: number; url: string; entry: Entry }>();
   async function draw() {
     const entries = await store.list().catch(() => [] as Entry[]);
-    urls.splice(0).forEach((u) => URL.revokeObjectURL(u));
-    list.replaceChildren(...entries.map((e) => {
-      const url = URL.createObjectURL(e.thumb);
-      urls.push(url);
-      const b = document.createElement('button');
-      b.type = 'button';
-      b.className = 'kh-item';
-      b.dataset.id = e.id;
-      b.setAttribute('role', 'listitem');
-      b.setAttribute('aria-label', `${e.name}, ${when(e.at)}`);
-      b.innerHTML = `<img class="kh-pic" alt="" width="${e.w}" height="${e.h}" src="${url}"><span class="kh-date">${when(e.at)}</span>`;
-      b.addEventListener('click', () => pick(e));
-      return b;
-    }));
+    const before = new Map([...shown].map(([id, v]) => [id, v.el.getBoundingClientRect().top]));
+    for (const [id, v] of shown) if (!entries.some((e) => e.id === id)) { URL.revokeObjectURL(v.url); v.el.remove(); shown.delete(id); }
+    const fresh = new Set<HTMLElement>();
+    const els = entries.map((e) => {
+      let v = shown.get(e.id);
+      if (!v) {
+        const el = document.createElement('button');
+        el.type = 'button';
+        el.className = 'kh-item';
+        el.dataset.id = e.id;
+        el.setAttribute('role', 'listitem');
+        el.innerHTML = '<img class="kh-pic" alt=""><span class="kh-date"></span>';
+        el.addEventListener('click', () => { const now = shown.get(e.id); if (now) pick(now.entry); });
+        v = { el, at: -1, url: '', entry: e };
+        shown.set(e.id, v);
+        if (before.size) fresh.add(el);
+      }
+      v.entry = e;
+      if (v.at !== e.at) {
+        if (v.url) URL.revokeObjectURL(v.url);
+        v.url = URL.createObjectURL(e.thumb);
+        v.at = e.at;
+        const img = v.el.querySelector('img')!;
+        img.width = e.w;
+        img.height = e.h;
+        img.src = v.url;
+        v.el.querySelector('.kh-date')!.textContent = when(e.at);
+        v.el.setAttribute('aria-label', `${e.name}, ${when(e.at)}`);
+      }
+      return v.el;
+    });
+    list.replaceChildren(...els);
     if (!entries.length) list.innerHTML = `<p class="kh-empty">${SAY.empty}</p>`;
     mark();
+    if (!isOpen || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    const ease = getComputedStyle(document.documentElement).getPropertyValue('--ease-smooth').trim() || 'ease-out';
+    for (const el of els) {
+      if (fresh.has(el)) { el.animate([{ opacity: 0, transform: 'translateY(-0.75rem)' }, { opacity: 1, transform: 'none' }], { duration: 600, easing: ease }); continue; }
+      const was = before.get(el.dataset.id!);
+      const dy = was === undefined ? 0 : was - el.getBoundingClientRect().top;
+      if (Math.abs(dy) > 1) el.animate([{ transform: `translateY(${dy}px)` }, { transform: 'none' }], { duration: 700, easing: ease });
+    }
   }
 
   async function pick(e: Entry) {
@@ -261,6 +287,8 @@ export function mountHistory(o: HistoryOptions) {
     frozen = false;
     await o.onOpen(file, e.data, e);
     window.clearTimeout(timer); // opening it is not an edit
+    const now = o.snapshot();
+    last = now ? JSON.stringify(now.data) : JSON.stringify(e.data);
   }
 
   let moveDone = 0;
@@ -303,10 +331,16 @@ export function mountHistory(o: HistoryOptions) {
   document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && isOpen && !e.defaultPrevented && panel.contains(document.activeElement)) close(); });
 
   let frozen = false;
+  /** What the open project was last saved (or opened) with: nothing changed, nothing is saved */
+  let last = '';
+  // After a reload the open project carries on: its saved settings count as unchanged
+  if (current) store.list().then((all) => { const e = all.find((x) => x.id === current); if (e && !last) last = JSON.stringify(e.data); }).catch(() => {});
   async function write() {
     if (!signedIn) return;
     const s = o.snapshot();
     if (!s) return;
+    const json = JSON.stringify(s.data);
+    if (current && json === last) return;
     const pic = await smallPicture(s.thumb).catch(() => null);
     if (!pic) return;
     let key = kept.get(s.file);
@@ -325,6 +359,7 @@ export function mountHistory(o: HistoryOptions) {
     frozen = false;
     const entry: Entry = { id: current!, file: key, name: s.name, data: JSON.parse(JSON.stringify(s.data)), thumb: pic.blob, w: pic.w, h: pic.h, at: Date.now() };
     await roomy(store, entry.id, () => store.put(entry));
+    last = json;
     if (isOpen) draw();
   }
   function save() {
@@ -339,11 +374,11 @@ export function mountHistory(o: HistoryOptions) {
     /** Saves right now (before the page goes away) */
     save,
     /** A new file was opened: the next save is a new project */
-    fresh() { window.clearTimeout(timer); setCurrent(null); frozen = false; },
+    fresh() { window.clearTimeout(timer); setCurrent(null); frozen = false; last = ''; },
     /** The project was exported: the next edit makes a new version, the exported one stays as it was */
     freeze() { save().then(() => { frozen = true; }); },
     /** Nothing is open any more (×) */
-    clear() { window.clearTimeout(timer); setCurrent(null); },
+    clear() { window.clearTimeout(timer); setCurrent(null); last = ''; },
     open, close, toggle,
     get isOpen() { return isOpen; },
   };
