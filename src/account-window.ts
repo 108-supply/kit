@@ -381,7 +381,7 @@ function build() {
   $('[data-edit-back]').addEventListener('click', () => { sound.tap(); closeEdit(); });
 
   // The edit state: the creature and the name in one block, saved with the check (only what changed is sent)
-  identity = mountIdentity($('[data-profile] .kid'));
+  identity = mountIdentity($('[data-profile] .kid'), { live: true });
   $<HTMLFormElement>('[data-profile]').addEventListener('submit', async (e) => {
     e.preventDefault();
     const patch = identity!.changes(account.now);
