@@ -48,7 +48,8 @@ export interface HistoryOptions {
   /** The History pills (shown only to people signed in) */
   buttons: HTMLElement[];
   snapshot: () => Snapshot | null;
-  onOpen: (file: File, data: unknown, entry: Entry) => void | Promise<void>;
+  /** Sets the project up again; return false (or throw) when it could not be opened */
+  onOpen: (file: File, data: unknown, entry: Entry) => boolean | void | Promise<boolean | void>;
   /** true when the frame starts to move, false once it is still again */
   onMove?: (moving: boolean) => void;
 }
@@ -281,8 +282,13 @@ export function mountHistory(o: HistoryOptions) {
     }
   }
 
+  let picking = false;
   async function pick(e: Entry) {
-    if (e.id === current) return;
+    if (e.id === current || picking) return;
+    picking = true;
+    try { await opening(e); } finally { picking = false; }
+  }
+  async function opening(e: Entry) {
     await save(); // what is open now stays as it is
     const f = await store.file(e.file).catch(() => undefined);
     if (!f) { await store.drop(e).catch(() => {}); draw(); return; }
@@ -290,10 +296,13 @@ export function mountHistory(o: HistoryOptions) {
     const file = f.blob instanceof File ? f.blob : new File([f.blob], f.name, { type: f.blob.type });
     kept.set(file, e.file);
     window.clearTimeout(timer);
+    const was = current;
     setCurrent(e.id);
     frozen = false;
-    await o.onOpen(file, e.data, e);
+    let ok: boolean | void = false;
+    try { ok = await o.onOpen(file, e.data, e); } catch (err) { console.error(err); }
     window.clearTimeout(timer); // opening it is not an edit
+    if (ok === false) { setCurrent(was); return; } // it did not open: what was open stays the one in use
     const now = o.snapshot();
     last = now ? JSON.stringify(now.data) : JSON.stringify(e.data);
   }
