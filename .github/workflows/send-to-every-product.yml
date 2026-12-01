@@ -1,0 +1,32 @@
+# Every merge to main goes to every product at once (Ariel, 2026-12-01): the site and each tool pin the kit by
+# commit in package-lock.json, so this moves that pin to the new commit and pushes it to their main, which
+# Cloudflare then builds and puts live. Needs the secret KIT_PUSH_TOKEN: a fine-grained GitHub token with
+# Contents read and write on the repos below.
+name: Send the kit to every product
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+jobs:
+  send:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        repo: [108-supply, mockup-gem, grainwash, snip-snap, mosaic]
+    steps:
+      - name: Move the pin
+        env:
+          TOKEN: ${{ secrets.KIT_PUSH_TOKEN }}
+          REPO: ${{ matrix.repo }}
+          MSG: ${{ github.event.head_commit.message }}
+        run: |
+          git clone --depth 1 "https://x-access-token:${TOKEN}@github.com/108-supply/${REPO}.git" app
+          cd app
+          sed -i -E "s#(108-supply/kit\.git\#)[0-9a-f]{40}#\1${GITHUB_SHA}#" package-lock.json
+          git diff --quiet && { echo "already on this kit"; exit 0; }
+          git config user.name "108 kit"
+          git config user.email "kit@108.supply"
+          git commit -qam "Kit: $(printf '%s' "$MSG" | head -1)"
+          for i in 1 2 3; do git push -q origin HEAD:main && exit 0; sleep 5; git pull -q --rebase origin main; done
+          exit 1
