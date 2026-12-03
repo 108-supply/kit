@@ -65,12 +65,33 @@ function style() {
   document.head.append(s);
 }
 
-/** The checkout link, dark, with the signed-in email already filled in */
+const word = (s = '') => s.toLowerCase().replace(/[^a-z0-9._-]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 60);
+
+/** Where this browser first came to this tool (kit/visit), as utm_* for Polar, which keeps them on the order, plus
+    the visit log's id (the 108v cookie, 108-supply worker/pulse.ts) as reference_id, so the order joins the buyer's
+    path in Ariel's Slack (2026-12-03, "jak najdokładniej"). Never over values the link already has. */
+function attribution(u: URL) {
+  const set = (k: string, v: string) => { if (v && !u.searchParams.has(k)) u.searchParams.set(k, v); };
+  const id = /(?:^|;\s*)108v=([\w-]{8,40})/.exec(document.cookie)?.[1] ?? '';
+  set('reference_id', id);
+  let v: { utm?: Record<string, string>; referrer?: string } | null = null;
+  try { v = JSON.parse(localStorage.getItem('108.visit') || 'null'); } catch { /* private mode */ }
+  let host = '';
+  try { host = v?.referrer ? new URL(v.referrer).hostname.replace(/^www\./, '') : ''; } catch { /* none */ }
+  const source = word(v?.utm?.utm_source || v?.utm?.ref) || word(host) || 'direct';
+  set('utm_source', source);
+  set('utm_medium', word(v?.utm?.utm_medium) || (source === 'direct' ? 'none' : 'referral'));
+  set('utm_campaign', word(v?.utm?.utm_campaign));
+  set('utm_content', word(location.hostname.split('.')[0] + location.pathname));
+}
+
+/** The checkout link, dark, with the signed-in email already filled in and where the buyer came from */
 export function checkoutUrl(link: string) {
   const u = new URL(link);
   const me = account.now;
   if (me.signedIn && me.email) u.searchParams.set('customer_email', me.email);
   u.searchParams.set('theme', 'dark');
+  attribution(u);
   return u.toString();
 }
 
