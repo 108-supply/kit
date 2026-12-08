@@ -2,8 +2,8 @@
    The same window as on 108.supply, so a tool never sends you to the site for it. Head: your creature, name and
    email; a click on the creature opens the edit state, where who you are is edited in one place.
    Pill tabs with the white slice: Library (what you have: with All Access only your member card (./member-card),
-   nothing else; otherwise the tools you pay for first (Mockup Gem Pro, "Subscribed" or "Purchased"), then what you
-   bought, newest first, each marked "Purchased" (free ones unmarked), with its files right here; empty: one quiet
+   nothing else; otherwise the tools you pay for first (Mockup Gem Pro, "Subscribed" while it runs), then what you
+   bought, newest first, unmarked (it's your Library, Ariel 2026-12-08), with its files right here; empty: one quiet
    centred box), Account (your creature big in the middle with an Edit
    pill, then one grouped box: Name, edited right in its row and saved on Return or when you leave it (the line under
    it fades while you type), and Email, which can't be changed (a tap says so in the kit notice); then plain buttons
@@ -46,7 +46,8 @@ const TABS: { id: AccountTab; label: string }[] = [
   { id: 'library', label: 'Library' },
   { id: 'account', label: 'Account' },
 ];
-const BADGE = { subscribed: 'Subscribed', purchased: 'Purchased' } as const;
+// Only a running subscription is marked: everything in your Library is yours (Ariel, 2026-12-08, as on 108.supply)
+const BADGE: Record<string, string> = { subscribed: 'Subscribed' };
 
 const esc = (s: string) => s.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!);
 const site = (path: string) => (/^https?:/.test(path) ? path : `${ACCOUNT_ORIGIN}${path}`);
@@ -538,10 +539,10 @@ async function renderLibrary(me: Account) {
   // Then what you bought, newest first (with an odd count the first card takes the whole row)
   const mine = items.filter((i) => i.kind !== 'Collection' && owned.has(i.link) && !seen.has(i.href) && seen.add(i.href))
     .sort((a, b) => (b.date ?? '').localeCompare(a.date ?? ''));
-  const tag = (text: string) => `<span class="kaw-tag">${text}</span>`;
+  const tag = (text?: string) => (text ? `<span class="kaw-tag">${text}</span>` : '');
   list.innerHTML = tools.map(({ t, status }) => `<article class="kaw-card">
       <a href="${t.href}" class="kaw-media" aria-label="${esc(t.title)}"${location.hostname === new URL(t.href).hostname ? ' data-close' : ' target="_blank" rel="noopener"'}>
-        <span class="kaw-frame kaw-frame--web"><img src="${site(t.image)}" alt="" loading="lazy" decoding="async" /></span>${tag(BADGE[status as keyof typeof BADGE])}
+        <span class="kaw-frame kaw-frame--web"><img src="${site(t.image)}" alt="" loading="lazy" decoding="async" /></span>${tag(BADGE[status as string])}
       </a>
       <div class="kaw-caption">
         <span><span class="kaw-caption-title">${esc(t.title)}</span><span class="kaw-caption-sub">${esc(t.line)}</span></span>
@@ -549,7 +550,7 @@ async function renderLibrary(me: Account) {
       </div>
     </article>`).join('') + mine.map((i) => `<article class="kaw-card">
       <a href="${esc(site(i.href))}" target="_blank" rel="noopener" class="kaw-media" aria-label="${esc(i.title)}">
-        <span class="kaw-frame kaw-frame--${frameOf(i.kind)}">${i.thumb ? `<img src="${esc(sized(i.thumb, 480))}" alt="" loading="lazy" decoding="async" />` : ''}</span>${i.free ? '' : tag(BADGE.purchased)}
+        <span class="kaw-frame kaw-frame--${frameOf(i.kind)}">${i.thumb ? `<img src="${esc(sized(i.thumb, 480))}" alt="" loading="lazy" decoding="async" />` : ''}</span>
       </a>
       <div class="kaw-caption">
         <span><a href="${esc(site(i.href))}" target="_blank" rel="noopener" class="kaw-caption-title">${esc(i.title)}</a><span class="kaw-caption-sub">${esc(i.kind)}</span></span>
