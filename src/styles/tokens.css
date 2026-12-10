@@ -184,3 +184,12 @@
     --dot-color: #eff1f047; /* dots read too faint on small screens */
   }
 }
+
+/* Short screens wider than a phone (a phone on its side, iPhone Duo, a small laptop window): the browse title and the
+   editorial top follow the height, so the work under the title shows on the first screen (Ariel 2026-12-10) */
+@media (min-width: 768px) and (max-height: 700px) {
+  :root {
+    --section-xl: 7.5rem;
+    --text-browse: clamp(2.75rem, 10svh, 4rem);
+  }
+}
