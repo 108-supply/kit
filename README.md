@@ -55,3 +55,10 @@ Then copy `.github/workflows/update-kit.yml` from Grainwash into the tool, so it
 imports `tokens.css` and `base.css` from here too, so a change here restyles the site (after its next
 `npm update @108-supply/kit`) and every tool (after its daily "Update 108 kit" run). Add a token here first, then use it;
 components never write their own colours, sizes or radii.
+
+## Every product gets it at once
+
+A merge to `main` moves the kit pin in 108-supply, mockup-gem, grainwash, snip-snap and mosaic to the new commit and
+pushes it to their `main` (`.github/workflows/send-to-every-product.yml`); Cloudflare builds each and it is live in a
+few minutes. It needs the repo secret `KIT_PUSH_TOKEN` (fine-grained token, Contents: read and write on those five).
+A new tool on the kit gets added to that list.
